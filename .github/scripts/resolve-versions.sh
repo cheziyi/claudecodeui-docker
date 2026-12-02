@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes the upstream versions to build (cloudcli, claude, fnm, uv) to
+# Writes the upstream versions to build (cloudcli, claude, fnm, uv, awscli) to
 # $GITHUB_OUTPUT.
 #
 # resolve-versions.sh [release]: if versions.env pins that release, uses its
@@ -20,6 +20,7 @@ if [ -n "${1:-}" ] && [ -f versions.env ] && [ "$(sed -n 's/^RELEASE=//p' versio
     echo "claude=$CLAUDE_CODE"
     echo "fnm=$FNM"
     echo "uv=$UV"
+    echo "awscli=$AWS_CLI"
   } >> "$GITHUB_OUTPUT"
   {
     echo "Pinned by versions.env for $1:"
@@ -27,6 +28,7 @@ if [ -n "${1:-}" ] && [ -f versions.env ] && [ "$(sed -n 's/^RELEASE=//p' versio
     echo "- Claude Code $CLAUDE_CODE"
     echo "- fnm $FNM"
     echo "- uv $UV"
+    echo "- AWS CLI $AWS_CLI"
   } >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
@@ -59,6 +61,27 @@ gh_versions() {
   # shellcheck disable=SC2086 # one version per word
   matching '*' $tags
 }
+# AWS CLI publishes tags, not GitHub releases, and uploads the installers to its
+# own site after tagging. Lists every tag, but drops the newest ones until one
+# has all the files the Dockerfile downloads.
+aws_versions() {
+  local versions v a f ok i
+  # shellcheck disable=SC2046 # one version per word
+  versions="$(matching '*' $(git ls-remote --tags --refs https://github.com/aws/aws-cli.git | sed 's|.*refs/tags/||'))"
+  mapfile -t versions <<<"$versions"
+  for ((i = ${#versions[@]} - 1; i >= 0; i--)); do
+    v="${versions[i]}" ok=1
+    for a in x86_64 aarch64; do
+      for f in "awscli-exe-linux-$a-$v.zip" "awscli-exe-linux-$a-$v.zip.sig"; do
+        curl -fsSI -o /dev/null "https://awscli.amazonaws.com/$f" || ok=""
+      done
+    done
+    if [ -n "$ok" ]; then
+      printf '%s\n' "${versions[@]:0:i+1}"
+      return
+    fi
+  done
+}
 
 # resolve <name> <output> <range> <versions...>: picks the newest version in the
 # range, and notes a newer one the range keeps out. The versions come sorted, so
@@ -82,10 +105,12 @@ cloudcli="$(npm_versions @cloudcli-ai/cloudcli)"
 claude="$(npm_versions @anthropic-ai/claude-code)"
 fnm="$(gh_versions Schniz/fnm fnm-linux.zip fnm-arm64.zip)"
 uv="$(gh_versions astral-sh/uv uv-{x86_64,aarch64}-unknown-linux-gnu.tar.gz{,.sha256})"
+awscli="$(aws_versions)"
 # shellcheck disable=SC2086 # one version per word
 {
   resolve CloudCLI cloudcli "$CLOUDCLI_RANGE" $cloudcli
   resolve "Claude Code" claude "$CLAUDE_CODE_RANGE" $claude
   resolve fnm fnm "$FNM_RANGE" $fnm
   resolve uv uv "$UV_RANGE" $uv
+  resolve "AWS CLI" awscli "$AWS_CLI_RANGE" $awscli
 }

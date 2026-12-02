@@ -8,8 +8,8 @@ on:
   # that release. The `release` job's tags land here too.
   push:
     tags: ["v*"]
-  # Daily: release the next patch when CloudCLI, Claude Code, fnm or uv has a
-  # new version within its ranges.
+  # Daily: release the next patch when CloudCLI, Claude Code, fnm, uv or the
+  # AWS CLI has a new version within its ranges.
   schedule:
     - cron: "17 4 * * *"
   # Both also release a minor or major when a PR merged since the last release
@@ -99,6 +99,7 @@ jobs:
           CLAUDE: ${{ steps.versions.outputs.claude }}
           FNM: ${{ steps.versions.outputs.fnm }}
           UV: ${{ steps.versions.outputs.uv }}
+          AWS_CLI: ${{ steps.versions.outputs.awscli }}
         run: |
           set -euo pipefail
           # A failed API call inside $(...) fails the step instead of passing
@@ -106,8 +107,8 @@ jobs:
           shopt -s inherit_errexit
           api="repos/$GITHUB_REPOSITORY"
           image="${IMAGE,,}"
-          names=(CloudCLI "Claude Code" fnm uv)
-          want="$(printf '%s\n' "$CLOUDCLI" "$CLAUDE" "$FNM" "$UV")"
+          names=(CloudCLI "Claude Code" fnm uv "AWS CLI")
+          want="$(printf '%s\n' "$CLOUDCLI" "$CLAUDE" "$FNM" "$UV" "$AWS_CLI")"
 
           latest="$(git tag --list 'v*' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)"
           if [ -z "$latest" ]; then
@@ -116,21 +117,22 @@ jobs:
           fi
           current="${latest#v}"
 
-          # versions_of <ref> <version>: the four versions a release contains,
+          # versions_of <ref> <version>: the five versions a release contains,
           # one per line: from its versions.env, or for a tag pushed by hand,
           # which versions.env doesn't name, from the labels of its image.
           # Nothing if that image isn't published.
           versions_of() {
             local env config key
             if env="$(git show "$1:versions.env" 2>/dev/null)" && [ "$(sed -n 's/^RELEASE=//p' <<<"$env")" = "$2" ]; then
-              for key in CLOUDCLI CLAUDE_CODE FNM UV; do sed -n "s/^$key=//p" <<<"$env"; done
+              for key in CLOUDCLI CLAUDE_CODE FNM UV AWS_CLI; do sed -n "s/^$key=//p" <<<"$env"; done
             elif config="$(docker buildx imagetools inspect "$image:$2" --format '{{json .Image}}' 2>/dev/null)"; then
               # A multi-platform image gives one config per platform; their labels match.
               jq -r '(if has("config") then . else first(.[]) end).config.Labels
                 | .["io.github.cheziyi.claudecodeui-docker.cloudcli-version"],
                   .["io.github.cheziyi.claudecodeui-docker.claude-code-version"],
                   .["io.github.cheziyi.claudecodeui-docker.fnm-version"],
-                  .["io.github.cheziyi.claudecodeui-docker.uv-version"]' <<<"$config"
+                  .["io.github.cheziyi.claudecodeui-docker.uv-version"],
+                  .["io.github.cheziyi.claudecodeui-docker.aws-cli-version"] // empty' <<<"$config"
             fi
           }
           # changes <from> <to>: "CloudCLI 1.2.3 → 1.2.4, ..." between two
@@ -239,7 +241,8 @@ jobs:
           CLOUDCLI=$CLOUDCLI
           CLAUDE_CODE=$CLAUDE
           FNM=$FNM
-          UV=$UV"
+          UV=$UV
+          AWS_CLI=$AWS_CLI"
           head="$(git rev-parse HEAD)"
           blob="$(gh api -X POST "$api/git/blobs" -f "content=$content" -f encoding=utf-8 --jq .sha)"
           tree="$(jq -n --arg base "$head" --arg blob "$blob" \
@@ -332,7 +335,7 @@ jobs:
 
       # amd64 first, loaded into Docker for the smoke test. Publishing runs
       # don't read the GitHub cache: on a fresh runner that makes them full
-      # rebuilds, with current apt packages, base image and fnm/uv.
+      # rebuilds, with current apt packages, base image, fnm, uv and AWS CLI.
       - name: Build amd64 for the smoke test
         if: steps.existing.outputs.skip != 'true'
         uses: docker/build-push-action@v7
@@ -347,6 +350,7 @@ jobs:
             CLAUDE_CODE_VERSION=${{ steps.versions.outputs.claude }}
             FNM_VERSION=${{ steps.versions.outputs.fnm }}
             UV_VERSION=${{ steps.versions.outputs.uv }}
+            AWS_CLI_VERSION=${{ steps.versions.outputs.awscli }}
           cache-from: ${{ env.PUSH != 'true' && 'type=gha' || '' }}
 
       - name: Smoke test
@@ -356,6 +360,7 @@ jobs:
           CLAUDE: ${{ steps.versions.outputs.claude }}
           FNM: ${{ steps.versions.outputs.fnm }}
           UV: ${{ steps.versions.outputs.uv }}
+          AWS_CLI: ${{ steps.versions.outputs.awscli }}
         run: |
           set -euo pipefail
           # A non-default PUID exercises the entrypoint's user remapping, and
@@ -374,7 +379,7 @@ jobs:
           echo "health: $status"
           [ "$status" = healthy ]
           # The image must contain exactly the versions resolved above.
-          docker exec -u dev -e CLOUDCLI -e CLAUDE -e FNM -e UV smoke bash -lc '
+          docker exec -u dev -e CLOUDCLI -e CLAUDE -e FNM -e UV -e AWS_CLI smoke bash -lc '
             set -ex
             [ "$(id -u):$(id -g)" = 1234:1234 ]
             [ "$(stat -c %u /home/dev)" = 1234 ]
@@ -388,6 +393,7 @@ jobs:
             [ "$(claude --version)" = "$CLAUDE (Claude Code)" ]
             [ "$(fnm --version)" = "fnm $FNM" ]
             [[ "$(uv --version)" == "uv $UV "* ]]
+            [[ "$(aws --version)" == "aws-cli/$AWS_CLI "* ]]
             gh --version | head -1
             docker compose version
             docker buildx version
@@ -468,6 +474,7 @@ jobs:
             CLAUDE_CODE_VERSION=${{ steps.versions.outputs.claude }}
             FNM_VERSION=${{ steps.versions.outputs.fnm }}
             UV_VERSION=${{ steps.versions.outputs.uv }}
+            AWS_CLI_VERSION=${{ steps.versions.outputs.awscli }}
           tags: ${{ steps.release.outputs.tags }}
           labels: |
             org.opencontainers.image.title=claudecodeui
@@ -479,6 +486,7 @@ jobs:
             io.github.cheziyi.claudecodeui-docker.claude-code-version=${{ steps.versions.outputs.claude }}
             io.github.cheziyi.claudecodeui-docker.fnm-version=${{ steps.versions.outputs.fnm }}
             io.github.cheziyi.claudecodeui-docker.uv-version=${{ steps.versions.outputs.uv }}
+            io.github.cheziyi.claudecodeui-docker.aws-cli-version=${{ steps.versions.outputs.awscli }}
           cache-from: ${{ env.PUSH != 'true' && 'type=gha' || '' }}
           cache-to: type=gha,mode=max
 

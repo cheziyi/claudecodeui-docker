@@ -143,8 +143,34 @@ RUN set -eux; \
     install -d /opt/node/etc; \
     echo 'prefix=/home/dev/.npm-global' > /opt/node/etc/npmrc
 
+# AWS CLI v2 from AWS's own installer (v2 isn't on PyPI or in Debian's
+# current packages). CI passes the newest release within upstream.env's range;
+# "latest" keeps local builds simple. The zip is checked against its detached
+# signature with keys/aws-cli.asc, AWS's published key (fingerprint
+# FB5D B77F D5C1 18B8 0511 ADA8 A631 0ACC 4672 475C). AWS extends that key's
+# expiry about once a year; when it lapses (next: 2027-07-01) this step fails
+# until keys/aws-cli.asc is replaced with the current one from AWS's install
+# docs. sqv is the verifier apt itself uses on trixie.
+ARG AWS_CLI_VERSION=latest
+RUN --mount=type=bind,source=keys/aws-cli.asc,target=/tmp/aws-cli.asc set -eux; \
+    case "$TARGETARCH" in \
+        amd64) aws_arch=x86_64 ;; \
+        arm64) aws_arch=aarch64 ;; \
+        *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    aws_suffix=""; [ "${AWS_CLI_VERSION:-latest}" = latest ] || aws_suffix="-${AWS_CLI_VERSION#v}"; \
+    aws_url="https://awscli.amazonaws.com/awscli-exe-linux-$aws_arch$aws_suffix.zip"; \
+    dir="$(mktemp -d)"; \
+    curl -fsSL -o "$dir/awscliv2.zip" "$aws_url"; \
+    curl -fsSL -o "$dir/awscliv2.zip.sig" "$aws_url.sig"; \
+    sqv --keyring /tmp/aws-cli.asc "$dir/awscliv2.zip.sig" "$dir/awscliv2.zip"; \
+    unzip -q "$dir/awscliv2.zip" -d "$dir"; \
+    "$dir/aws/install" --install-dir /usr/local/aws-cli --bin-dir /usr/local/bin; \
+    rm -rf "$dir"; \
+    aws --version
+
 # Interactive shells: enable `fnm use` and switch versions on cd (.nvmrc,
-# .node-version), plus shell completions.
+# .node-version), plus shell completions (fnm, uv, aws).
 RUN set -eux; \
     { \
         echo; \
@@ -152,6 +178,7 @@ RUN set -eux; \
         echo 'eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell bash)"'; \
         echo 'eval "$(fnm completions --shell bash)"'; \
         echo 'eval "$(uv generate-shell-completion bash)"'; \
+        echo 'complete -C /usr/local/bin/aws_completer aws'; \
     } >> /etc/bash.bashrc
 
 # Runtime user "dev" (uid/gid 1000, remapped at start via PUID/PGID), with

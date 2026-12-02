@@ -37,11 +37,12 @@ or install Python packages with apt.
 ## What persists
 
 `/home/dev` and `/workspaces` survive image updates, so anything installed with
-fnm, uv, `uv tool`, or `npm install -g` persists. Packages installed with
+fnm, uv, `uv tool`, or `npm install -g` persists, and so do config files in
+the home directory, such as `~/.aws`. Packages installed with
 `sudo apt-get install` are lost on the next image update; that's fine for
 something temporary, but tell the user when they'll need it permanently.
 
-Other tools available: `git`, `gh`, `rg`, `fd`, `jq`, `rsync`, `build-essential`,
+Other tools available: `git`, `gh`, `aws` (AWS CLI v2), `rg`, `fd`, `jq`, `rsync`, `build-essential`,
 `pkg-config`, and for debugging `ip`/`ss`, `ping`, `dig`, `nc`, `lsof`, `strace`.
 
 ## Sharing files with the user

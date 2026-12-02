@@ -11,7 +11,8 @@ ghcr.io/cheziyi/claudecodeui:1
 
 Built for `linux/amd64` and `linux/arm64`. Releases are versioned on their own
 (see [Versions and tags](#versions-and-tags)), and a new patch release is
-published automatically when CloudCLI, Claude Code, fnm or uv ships a new version.
+published automatically when CloudCLI, Claude Code, fnm, uv or the AWS CLI ships
+a new version.
 
 ## Quick start
 
@@ -94,11 +95,13 @@ under the gear icon in the sidebar.
   [uv](https://docs.astral.sh/uv/) for Python versions, packages and tools.
   Node.js 26 (LTS) is available out of the box.
 - `git`, `git-lfs`, `gh` (GitHub CLI), `openssh-client`
+- AWS CLI v2 (`aws`)
 - Docker with the Compose and Buildx plugins: a daemon inside the container,
   or the host's Docker, if you enable either (see [Docker](#docker))
 - `ripgrep`, `fd`, `jq`, `tree`, `htop`, `vim`, `nano`, `curl`, `wget`, `rsync`, `zip`/`unzip`
 - For debugging: `ip`/`ss`, `ping`, `dig`, `nc`, `lsof`, `strace`
 - Passwordless `sudo`, so you (or Claude) can `sudo apt-get install` anything else
+  (gone after an image update; see [below](#nodejs-and-python-versions))
 - `tini` as the init process, plus a `/health` healthcheck
 
 ## Configuration
@@ -123,7 +126,7 @@ can be passed as environment variables too. See the
 | Path | Holds |
 |---|---|
 | `/workspaces` | Your projects. Bind-mount a host directory here. |
-| `/home/dev` | Claude Code login, settings, MCP servers and session history (`~/.claude`, `~/.claude.json`), the UI's account database (`~/.cloudcli`), git/gh/ssh config, and the languages and tools you install (below). Keep it on a named volume so it survives image updates. |
+| `/home/dev` | Claude Code login, settings, MCP servers and session history (`~/.claude`, `~/.claude.json`), the UI's account database (`~/.cloudcli`), config and logins for git, `gh`, SSH, AWS and `docker login` (`~/.gitconfig`, `~/.config/gh`, `~/.ssh`, `~/.aws`, `~/.docker`), and the languages and tools you install (below). Anything else you keep in your home directory stays too. Keep it on a named volume so it survives image updates. |
 | `/var/lib/docker` | Only with `DIND=1`: the inner Docker's images, containers and volumes. Keep it on a named volume. |
 
 ### Node.js and Python versions
@@ -282,9 +285,11 @@ whatever the uid, so make sure both volumes are writable by that uid.
 docker compose pull && docker compose up -d
 ```
 
-Your login, sessions and projects live in the volumes, so updating doesn't lose
-them. Claude Code's built-in auto-updater is turned off because the image is the
-update mechanism.
+Your login, sessions, projects, tool config and the languages and tools you
+installed live in the volumes, so updating doesn't lose them. Packages installed
+with `sudo apt-get install` are the exception: they're part of the image and
+are gone after an update. Claude Code's built-in auto-updater is turned off
+because the image is the update mechanism.
 
 ### Versions and tags
 
@@ -300,9 +305,9 @@ environment variables, the user, the tools that come with it.
 When a new upstream version is out, a daily job publishes the next patch
 release, with current Debian packages and release notes listing what changed.
 Patches stay within the upstream majors set in [`upstream.env`](upstream.env),
-so a new CloudCLI, Claude Code, fnm or uv major arrives only with a minor or
-major release of this image, and as a new major here if it breaks existing
-setups.
+so a new CloudCLI, Claude Code, fnm, uv or AWS CLI major arrives only with a
+minor or major release of this image, and as a new major here if it breaks
+existing setups.
 
 Only the newest release line gets these patches. Once `2.0.0` is out, `1` stops
 getting updates; move to `2` after reading its release notes.
@@ -315,9 +320,9 @@ getting updates; move to `2` after reading its release notes.
 | `latest` | the newest release, including the next major |
 
 Exact versions published before automatic patch releases were rebuilt in place,
-and don't change any more. To see which CloudCLI, Claude Code, fnm and uv a build
-contains, read [`versions.env`](versions.env) at its release tag, or the image's
-labels:
+and don't change any more. To see which CloudCLI, Claude Code, fnm, uv and AWS
+CLI a build contains, read [`versions.env`](versions.env) at its release tag,
+or the image's labels:
 
 ```sh
 docker inspect --format '{{json .Config.Labels}}' ghcr.io/cheziyi/claudecodeui:1
@@ -344,13 +349,14 @@ docker build -t claudecodeui \
   --build-arg CLOUDCLI_VERSION="$CLOUDCLI" \
   --build-arg CLAUDE_CODE_VERSION="$CLAUDE_CODE" \
   --build-arg FNM_VERSION="$FNM" \
-  --build-arg UV_VERSION="$UV" .
+  --build-arg UV_VERSION="$UV" \
+  --build-arg AWS_CLI_VERSION="$AWS_CLI" .
 ```
 
 ## Releasing and publishing
 
 Every release is a commit on `main` that writes [`versions.env`](versions.env):
-the release's version and the exact CloudCLI, Claude Code, fnm and uv versions
+the release's version and the exact CloudCLI, Claude Code, fnm, uv and AWS CLI versions
 it installs. The release's tag points at that commit, and pushing the tag builds
 it. `.github/workflows/build.yml` (*Build image*) has two jobs:
 
@@ -427,10 +433,11 @@ GitHub disabling the daily job after 60 days without activity.
 
 ### Upstream majors
 
-[`upstream.env`](upstream.env) sets which CloudCLI, Claude Code, fnm and uv
-versions a release line accepts, as semver ranges (`^1` means any 1.x). Every
-build installs the newest version inside each range: CloudCLI and Claude Code
-up to their npm `latest` tag, fnm and uv from their published GitHub releases.
+[`upstream.env`](upstream.env) sets which CloudCLI, Claude Code, fnm, uv and
+AWS CLI versions a release line accepts, as semver ranges (`^1` means any
+1.x). Every build installs the newest version inside each range: CloudCLI and Claude Code
+up to their npm `latest` tag, fnm and uv from their published GitHub releases,
+the AWS CLI from its Git tags whose installers are on AWS's download site.
 When a newer version is out that a range keeps out, the run notes it.
 
 To adopt it, widen the range in a PR, and let the PR's smoke test and your own
