@@ -411,6 +411,13 @@ jobs:
             # Without DIND, no daemon runs here.
             ! pgrep -x dockerd
           '
+          # The image has every package the latest Playwright's Chromium asks
+          # for. Only a warning: a new Playwright shouldn't hold up releases.
+          if ! deps="$(docker exec -u dev smoke bash -lc 'npx -y playwright@latest install-deps --dry-run chromium' 2>&1)"; then
+            echo "::warning::Couldn't check Playwright's Chromium dependencies:%0A${deps//$'\n'/%0A}"
+          elif ! grep -q "All system dependencies are installed" <<<"$deps"; then
+            echo "::warning::The latest Playwright's Chromium needs packages the image lacks; add them to the Dockerfile's list:%0A${deps//$'\n'/%0A}"
+          fi
 
       - name: Smoke test Docker in Docker
         if: steps.existing.outputs.skip != 'true'
