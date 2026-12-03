@@ -100,6 +100,10 @@ under the gear icon in the sidebar.
   or the host's Docker, if you enable either (see [Docker](#docker))
 - `ripgrep`, `fd`, `jq`, `tree`, `htop`, `vim`, `nano`, `curl`, `wget`, `rsync`, `zip`/`unzip`
 - For debugging: `ip`/`ss`, `ping`, `dig`, `nc`, `lsof`, `strace`
+- The system libraries, fonts and Xvfb that Playwright's Chromium needs, so
+  browser tests run without `playwright install-deps`. The browsers themselves
+  are per project: `npx playwright install chromium` puts them in
+  `~/.cache/ms-playwright`, in the home volume
 - Passwordless `sudo`, so you (or Claude) can `sudo apt-get install` anything else
   (gone after an image update; see [below](#nodejs-and-python-versions))
 - `tini` as the init process, plus a `/health` healthcheck

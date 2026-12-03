@@ -75,6 +75,25 @@ RUN set -eux; \
     ln -s /usr/bin/fdfind /usr/local/bin/fd; \
     rm -rf /var/lib/apt/lists/*
 
+# What Playwright's Chromium needs to run, so browser tests keep working after
+# an image update: the list `playwright install-deps chromium` installs on
+# Debian 13 (libraries, then fonts and Xvfb), plus xauth for `xvfb-run`. The
+# browsers themselves are per-project downloads into ~/.cache/ms-playwright,
+# in the home volume. The smoke test warns when a newer Playwright asks for
+# more.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 \
+        libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 \
+        libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 \
+        libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+        fonts-freefont-ttf fonts-ipafont-gothic fonts-liberation \
+        fonts-noto-color-emoji fonts-tlwg-loma-otf fonts-unifont \
+        fonts-wqy-zenhei libfontconfig1 libfreetype6 xfonts-scalable xvfb \
+        xauth; \
+    rm -rf /var/lib/apt/lists/*
+
 # fnm (Node.js versions) and uv (Python versions, packages and tools). CI
 # passes the newest releases within upstream.env's ranges; "latest" keeps local
 # builds simple. uv is checked against the sha256 file it publishes with each

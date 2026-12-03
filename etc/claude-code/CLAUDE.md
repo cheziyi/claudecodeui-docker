@@ -45,6 +45,15 @@ something temporary, but tell the user when they'll need it permanently.
 Other tools available: `git`, `gh`, `aws` (AWS CLI v2), `rg`, `fd`, `jq`, `rsync`, `build-essential`,
 `pkg-config`, and for debugging `ip`/`ss`, `ping`, `dig`, `nc`, `lsof`, `strace`.
 
+## Browser tests
+
+The system libraries, fonts and Xvfb that Playwright's Chromium needs are part
+of the image, so don't run `playwright install-deps` or `apt-get install` them.
+Install the browser itself with the project's Playwright
+(`npx playwright install chromium`); it goes to `~/.cache/ms-playwright` and
+persists. Other browsers (Firefox, WebKit) need packages the image doesn't
+have, which are lost on the next image update.
+
 ## Sharing files with the user
 
 The user works through the web UI and can't easily reach this container's
